@@ -1,0 +1,12 @@
+venv/
+.venv/
+.env
+.env.*
+!.env.example
+*.sqlite3*
+*.py[cod]
+__pycache__/
+.DS_Store
+.local/
+DTI412-Lab05.pdf
+*.log
