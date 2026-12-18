@@ -113,3 +113,34 @@ class StatusFilterTests(APITestCase):
         response = self.client.get(LIST_URL + "?status=LOST")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("status", response.json())
+
+
+class DateValidationTests(APITestCase):
+    """Challenge C: validate() rejects a start_date that is not before end_date."""
+
+    def setUp(self):
+        self.student = CustomUser.objects.create_user("mali")
+        self.client.force_authenticate(self.student)
+
+    def test_end_before_start_is_rejected(self):
+        response = self.client.post(LIST_URL, {**PAYLOAD, "start_date": "2027-05-01", "end_date": "2027-04-30"},
+                                    format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.json(), {"end_date": ["end_date must be later than start_date."]})
+        self.assertFalse(InternshipRequest.objects.exists())
+
+    def test_same_day_is_rejected(self):
+        response = self.client.post(LIST_URL, {**PAYLOAD, "start_date": "2027-04-30", "end_date": "2027-04-30"},
+                                    format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_valid_range_is_accepted(self):
+        self.assertEqual(self.client.post(LIST_URL, PAYLOAD, format="json").status_code, status.HTTP_201_CREATED)
+
+    def test_put_and_patch_are_validated(self):
+        detail = f"{LIST_URL}{self.client.post(LIST_URL, PAYLOAD, format='json').json()['id']}/"
+        bad_put = {**PAYLOAD, "start_date": "2027-06-01", "end_date": "2027-02-01"}
+        self.assertEqual(self.client.put(detail, bad_put, format="json").status_code, 400)
+        # PATCH sends only start_date; it is compared with the stored end_date (2027-04-30).
+        self.assertEqual(self.client.patch(detail, {"start_date": "2027-05-15"}, format="json").status_code, 400)
+        self.assertEqual(self.client.patch(detail, {"start_date": "2027-02-01"}, format="json").status_code, 200)
