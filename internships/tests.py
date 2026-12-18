@@ -65,3 +65,16 @@ class InternshipApiCrudTests(APITestCase):
         self.assertEqual(self.client.post(url, PAYLOAD, format="json").status_code, status.HTTP_201_CREATED)
         response = self.client.get(url)
         self.assertEqual((response.status_code, len(response.json())), (200, 1))
+
+
+class NestedStudentTests(APITestCase):
+    """Challenge A: student renders as a nested object, not a raw ID."""
+
+    def test_student_is_nested_with_username_email_and_role(self):
+        student = CustomUser.objects.create_user("mali", email="mali@campus.example")
+        student.groups.add(Group.objects.get(name="Student"))
+        self.client.force_authenticate(student)
+        response = self.client.post(LIST_URL, PAYLOAD, format="json")
+        expected = {"id": student.pk, "username": "mali", "email": "mali@campus.example", "role": "Student"}
+        self.assertEqual(response.json()["student"], expected)
+        self.assertEqual(self.client.get(LIST_URL).json()[0]["student"], expected)
