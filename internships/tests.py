@@ -78,3 +78,38 @@ class NestedStudentTests(APITestCase):
         expected = {"id": student.pk, "username": "mali", "email": "mali@campus.example", "role": "Student"}
         self.assertEqual(response.json()["student"], expected)
         self.assertEqual(self.client.get(LIST_URL).json()[0]["student"], expected)
+
+
+class StatusFilterTests(APITestCase):
+    """Challenge B: ?status= query parameter filtering in get_queryset()."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.student = CustomUser.objects.create_user("mali")
+        for company, state in [("Pending Co", "PENDING"), ("Approved One", "APPROVED"),
+                               ("Approved Two", "APPROVED"), ("Rejected Co", "REJECTED")]:
+            InternshipRequest.objects.create(student=cls.student, company_name=company, position="Intern",
+                                             start_date="2027-01-01", end_date="2027-03-01", status=state)
+
+    def setUp(self):
+        self.client.force_authenticate(self.student)
+
+    def companies(self, query):
+        response = self.client.get(LIST_URL + query)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return [item["company_name"] for item in response.json()]
+
+    def test_filters_by_status(self):
+        self.assertEqual(self.companies("?status=APPROVED"), ["Approved One", "Approved Two"])
+        self.assertEqual(self.companies("?status=REJECTED"), ["Rejected Co"])
+
+    def test_filter_is_case_insensitive(self):
+        self.assertEqual(self.companies("?status=pending"), ["Pending Co"])
+
+    def test_no_filter_returns_everything(self):
+        self.assertEqual(len(self.companies("")), 4)
+
+    def test_unknown_status_returns_400(self):
+        response = self.client.get(LIST_URL + "?status=LOST")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("status", response.json())
